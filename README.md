@@ -1,6 +1,16 @@
-# AMD Radeon 680M iGPU Passthrough - Proxmox 9.1
+# AMD Radeon 680M iGPU Passthrough
 
-Guia para pasar la iGPU AMD Radeon 680M (Rembrandt) a una VM Windows 11 en Proxmox 9.1 / QEMU 10.1.2.
+```
+Proxmox:  9.1.9
+Kernel:   7.0.0-3-pve
+QEMU:     10.1.2 (pve-qemu-kvm 10.1.2-7)
+swtpm:    0.8.0+pve3
+```
+
+> **Esto solo aplica a Proxmox 9.x con QEMU 10.x.**
+> Si estas en Proxmox 7 u 8 con QEMU 8.x, busca las guias clasicas
+> ([isc30/ryzen-gpu-passthrough-proxmox](https://github.com/isc30/ryzen-gpu-passthrough-proxmox)).
+> Los flags `hidden=1` y `vendor_id=AuthenticAMD` solo funcionan en QEMU <=8.x.
 
 ## Hardware
 
