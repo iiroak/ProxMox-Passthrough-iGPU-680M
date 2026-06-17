@@ -11,6 +11,71 @@ Guia para pasar la iGPU AMD Radeon 680M (Rembrandt) a una VM Windows 11 en Proxm
 
 ---
 
+## Por que falla (y por que las guias viejas ya no sirven)
+
+El 99% de los tutoriales de GPU passthrough en Proxmox fueron escritos para
+QEMU 7.x/8.x (Proxmox 7/8). Proxmox 9.1 viene con **QEMU 10.1.2**, que cambio
+cosas importantes:
+
+### 1. `hidden=1` ya no existe en QEMU 10.x
+
+El tipico `args: -cpu host,hidden=1` que recomiendan todas las guias produce:
+
+```
+kvm: can't apply global host-x86_64-cpu.hidden=1:
+Property 'host-x86_64-cpu.hidden' not found
+```
+
+QEMU 10.x reorganizo los tipos de CPU como objetos QOM (`host-x86_64-cpu`)
+y la propiedad `hidden` fue eliminada. **El reemplazo es `kvm=off`** que hace
+exactamente lo mismo: ocultar la firma del hypervisor KVM para que Windows
+no detecte que corre en una VM.
+
+### 2. `vendor_id` ya no existe en QEMU 10.x
+
+El spoof del vendor string (`vendor_id=AuthenticAMD`) tambien fue removido.
+El flag `-hypervisor` lo reemplaza: desactiva el CPUID bit que identifica
+al hypervisor.
+
+### 3. La iGPU AMD 680M necesita ROM custom para OVMF/UEFI
+
+A diferencia de GPUs dedicadas NVIDIA/AMD, las iGPU de laptop no tienen
+un VBIOS independiente accesible. El VBIOS esta incrustado en la tabla
+ACPI `VFCT` del firmware del host. Hay que **extraerlo manualmente** con
+el script `dump_vbios.py` y pasarlo como `romfile=` en hostpci0.
+
+### 4. El dispositivo de audio HDMI necesita AMDGopDriver.rom
+
+En modo UEFI (OVMF), si solo se pasa la GPU sin ROM para el audio, Windows
+lanza **Code 43** y el GPU no funciona. El archivo `AMDGopDriver_*.rom` es
+el GOP driver para el controlador de audio HDMI, extraido del firmware AMD.
+**Sin esto, el passthrough falla aunque todo lo demas este bien.**
+
+### 5. `viommu=virtio` rompe el DMA de la GPU
+
+Proxmox 9 por defecto anade `viommu=virtio` al machine type en VMs Windows 11.
+Esto implementa un IOMMU virtual que interfiere con el DMA directo que necesita
+la GPU fisica. Hay que forzar `machine: pc-q35-10.1` (sin viommu).
+
+### 6. AMD Reset Bug
+
+Las iGPU AMD RDNA2/RDNA3 no se reinician correctamente al apagar la VM.
+Al intentar iniciar otra VM que use el mismo GPU, puede fallar. La unica
+solucion real es **reiniciar el host fisico**. El modulo `vendor-reset`
+ayuda pero no es 100% fiable.
+
+### Resumen: la formula que funciona
+
+```
+args:   -cpu host,-hypervisor,kvm=off,+invtsc   (NO hidden=1, NO vendor_id)
+machine: pc-q35-10.1                            (NO viommu)
+hostpci0: romfile=vbios_XXXX.bin,x-vga=1        (VBIOS custom extraido del host)
+hostpci1: romfile=AMDGopDriver_XXXX.rom         (GOP driver de audio, CRITICO)
+vga: none                                       (sin GPU virtual)
+```
+
+---
+
 ## 1. Configuracion del Host (Proxmox)
 
 ### GRUB / Kernel cmdline
